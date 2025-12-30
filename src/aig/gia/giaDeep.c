@@ -106,7 +106,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
             //printf( "Updating\n" );
             //Abc_FrameUpdateGia( Abc_FrameGetGlobalFrame(), Gia_ManDup(pNew) );
         }
-        if ( fChange && fVerbose )
+        if ( fVerbose )
         {
             printf( "Iter %6d : ", i );
             printf( "Time %8.2f sec : ", (float)1.0*(Abc_Clock() - clkStart)/CLOCKS_PER_SEC );
