@@ -19,8 +19,13 @@
 ***********************************************************************/
 
 #include "gia.h"
+#include "aig/gia/giaAig.h"
 #include "base/main/main.h"
 #include "base/cmd/cmd.h"
+#include "proof/fraig/fraig.h"
+#include "proof/dch/dch.h"
+#include <math.h>
+
 
 ABC_NAMESPACE_IMPL_START
 
@@ -31,6 +36,56 @@ ABC_NAMESPACE_IMPL_START
 ////////////////////////////////////////////////////////////////////////
 ///                     FUNCTION DEFINITIONS                         ///
 ////////////////////////////////////////////////////////////////////////
+
+double lerp(double from_min, double from_max, double value) {
+  return (value - from_min) / (from_max - from_min);
+}
+
+void mark_all_outputs(Gia_Man_t *pNtk) {
+ Gia_Obj_t *pNode;
+  int i;
+  Gia_ManForEachAnd(pNtk, pNode, i) {
+    Gia_ManAppendCo(pNtk, Gia_ObjToLit(pNtk, pNode));
+  }
+}
+
+double Abc_NtkDistFraig(Gia_Man_t *pNtkLhs, Gia_Man_t *pNtkRhs) {
+  int lhs_node_count = Gia_ManAndNum(pNtkLhs);
+  int rhs_node_count = Gia_ManAndNum(pNtkRhs);
+
+  // nInsDup prevents the Miter for immediately collapsing to zero when LUT mapping is used
+  Gia_Man_t *pMiter = Gia_ManMiter(pNtkLhs, pNtkRhs, 1, 0, 0, 0, 0);
+  int miter_node_count = Gia_ManAndNum(pMiter);
+  if (0 == miter_node_count) {
+    printf(";; error: No nodes in miter (lhs => %d, rhs => %d)\n",
+           lhs_node_count, rhs_node_count);
+    exit(1);
+    return 0;
+  }
+  mark_all_outputs(pMiter);
+
+  Dch_Pars_t Pars, * pPars = &Pars;  
+  Dch_ManSetDefaultParams(pPars);  
+
+  Gia_ManStop(Gia_ManFraigSweepSimple(pMiter, pPars));
+  Gia_Man_t *pFraiged = Gia_ManEquivReduce(pMiter, 0, 0, 0, 0);
+
+  int fraiged_node_count = Gia_ManAndNum(pFraiged);
+
+  printf("|LHS|: %d\n", lhs_node_count);
+  printf("|RHS|: %d\n", rhs_node_count);
+  printf("|MITER|: %d\n", miter_node_count);
+  printf("|FRAIG|: %d\n", fraiged_node_count);
+  double res = 1 - lerp(0, // fmax(lhs_node_count, rhs_node_count),
+                        fmax(lhs_node_count,
+                             rhs_node_count), //              lhs_node_count +
+                                              //              rhs_node_count,
+                        fraiged_node_count);
+  printf("FRAIG_DIST: %f\n\n", res);
+  Gia_ManStop(pFraiged);
+  Gia_ManStop(pMiter);
+  return res;
+}
 
 /**Function*************************************************************
 
@@ -72,9 +127,47 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         else if ( fCom == 1 )
             pComp = "; &put; compress2rs; &get";
         else if ( fCom == 0 )
-            pComp = "; &dc2";
-        sprintf( Command, "&dch%s; &if -a -K %d; &mfs -e -W 20 -L 20%s%s",
-            fDch ? " -f" : "", KLut, fFx ? "; &fx; &st" : "", pComp );
+          pComp = "; &dc2";
+
+        Gia_Man_t *pNoEdit = Gia_ManDup(pTemp);
+        const int LUT_MAX = 8;
+        /* double LutDistances[LUT_MAX]; */
+        double bestLutDist = 0;
+        int bestLutSize = 2;
+        Abc_Frame_t *frame = Abc_FrameGetGlobalFrame();
+        // pTemp is not copied so if put into the frame
+        // the frame frees it //
+        // Don't forget, frame frees what is being replaced // 
+        // Crashes if Luts > 3, 3 is fine, 4 is heap use after free
+        for (int Luts = 2; Luts < LUT_MAX; ++Luts) {
+          // Doesn't crash
+          /* Gia_ManDup(pTemp); */
+          // Crashes
+          /* Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit)); */
+          // Doesn't crash
+          Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit));
+          sprintf(Command, "&if -a -K %d", Luts);
+          printf(";; Running => \"%s\"\n", Command);
+          Cmd_CommandExecute(frame, Command);
+
+          // Use direct Frame pointer as ManDup doesn't copy mappings
+          double new_dist = Abc_NtkDistFraig(pNoEdit,
+                                                Abc_FrameReadGia(frame)
+                                                /* pEdit2 */
+                                                );
+          if (new_dist > bestLutSize) {
+            bestLutSize = new_dist;
+            bestLutDist = Luts;
+          }
+        }
+        Gia_ManStop(pNoEdit);
+
+        sprintf(Command, "&dch%s; &if -a -K %d; &mfs -e -W 20 -L 20%s%s",
+                fDch ? " -f" : "",
+                // Entrypoint
+                bestLutSize,
+                /* KLut, */
+                fFx ? "; &fx; &st" : "", pComp );
         if ( Abc_FrameIsBatchMode() )
         {
             if ( Cmd_CommandExecute(Abc_FrameGetGlobalFrame(), Command) )
