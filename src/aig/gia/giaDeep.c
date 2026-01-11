@@ -102,7 +102,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
 {
     abctime nTimeToStop = TimeOut ? Abc_Clock() + TimeOut * CLOCKS_PER_SEC : 0;
     abctime clkStart    = Abc_Clock();
-    int s, i, IterMax   = 1, nAndsMin = -1, iIterLast = -1;
+    int s, i, IterMax   = 100000, nAndsMin = -1, iIterLast = -1;
     Gia_Man_t * pTemp   = Abc_FrameReadGia(Abc_FrameGetGlobalFrame());
     Gia_Man_t * pNew    = Gia_ManDup( pTemp );
     Abc_Random(1);
@@ -110,7 +110,6 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         Abc_Random(0);
     for ( i = 0; i < IterMax; i++ )
     {
-        printf("(:iter %d :iter-max %d)\n", i, IterMax);
         unsigned Rand = Abc_Random(0);
         int fDch = Rand & 1;
         //int fCom = (Rand >> 1) & 3;
