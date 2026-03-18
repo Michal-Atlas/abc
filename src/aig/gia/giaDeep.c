@@ -25,6 +25,8 @@
 #include "proof/fraig/fraig.h"
 #include "proof/dch/dch.h"
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 
 ABC_NAMESPACE_IMPL_START
@@ -53,37 +55,30 @@ double Abc_NtkDistFraig(Gia_Man_t *pNtkLhs, Gia_Man_t *pNtkRhs) {
   int lhs_node_count = Gia_ManAndNum(pNtkLhs);
   int rhs_node_count = Gia_ManAndNum(pNtkRhs);
 
-  // nInsDup prevents the Miter for immediately collapsing to zero when LUT mapping is used
+  Abc_Frame_t *frame = Abc_FrameGetGlobalFrame();
+  Gia_Man_t * frameBackup = Gia_ManDup(Abc_FrameReadGia(frame));
+
   Gia_Man_t *pMiter = Gia_ManMiter(pNtkLhs, pNtkRhs, 1, 0, 0, 0, 0);
-  int miter_node_count = Gia_ManAndNum(pMiter);
-  if (0 == miter_node_count) {
-    printf(";; error: No nodes in miter (lhs => %d, rhs => %d)\n",
-           lhs_node_count, rhs_node_count);
-    exit(1);
-    return 0;
-  }
   mark_all_outputs(pMiter);
+  int miter_node_count = Gia_ManAndNum(pMiter);
 
-  Dch_Pars_t Pars, * pPars = &Pars;  
-  Dch_ManSetDefaultParams(pPars);  
+  Abc_FrameUpdateGia(frame, pMiter);
 
-  Gia_ManStop(Gia_ManFraigSweepSimple(pMiter, pPars));
-  Gia_Man_t *pFraiged = Gia_ManEquivReduce(pMiter, 0, 0, 0, 0);
+  Cmd_CommandExecute(frame, "&fraig");
 
-  int fraiged_node_count = Gia_ManAndNum(pFraiged);
+  Gia_Man_t *fraigedNtk = Abc_FrameReadGia(frame);
+  int fraiged_node_count = Gia_ManAndNum(fraigedNtk);
+
+  Abc_FrameUpdateGia(frame, frameBackup);
+
+  double res = 1 - lerp(fmax(lhs_node_count, rhs_node_count),
+                        miter_node_count,
+                        fraiged_node_count);
 
   printf("|LHS|: %d\n", lhs_node_count);
   printf("|RHS|: %d\n", rhs_node_count);
   printf("|MITER|: %d\n", miter_node_count);
   printf("|FRAIG|: %d\n", fraiged_node_count);
-  double res = 1 - lerp(0, // fmax(lhs_node_count, rhs_node_count),
-                        fmax(lhs_node_count,
-                             rhs_node_count), //              lhs_node_count +
-                                              //              rhs_node_count,
-                        fraiged_node_count);
-  printf("FRAIG_DIST: %f\n\n", res);
-  Gia_ManStop(pFraiged);
-  Gia_ManStop(pMiter);
   return res;
 }
 
@@ -115,7 +110,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         //int fCom = (Rand >> 1) & 3;
         int fCom = (Rand >> 1) & 1;
         int fFx  = (Rand >> 2) & 1;
-        int KLut = fUseTwo ? 2 + (i % 5) : 3 + (i % 4);
+        int KLut = fUseTwo ? 2 + (i % 6) : 3 + (i % 4);
         int fChange = 0;
         char Command[1000];
         char * pComp = NULL;
@@ -132,34 +127,32 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         const int LUT_MAX = 8;
         /* double LutDistances[LUT_MAX]; */
         double bestLutDist = 0;
-        int bestLutSize = 2;
+        int bestLutSize = KLut;
         Abc_Frame_t *frame = Abc_FrameGetGlobalFrame();
         // pTemp is not copied so if put into the frame
         // the frame frees it //
-        // Don't forget, frame frees what is being replaced // 
+        // Don't forget, frame frees what is being replaced //
         // Crashes if Luts > 3, 3 is fine, 4 is heap use after free
+        if(i - iIterLast > (nNoImpr / 2))
         for (int Luts = 2; Luts < LUT_MAX; ++Luts) {
-          // Doesn't crash
-          /* Gia_ManDup(pTemp); */
-          // Crashes
-          /* Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit)); */
-          // Doesn't crash
           Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit));
-          sprintf(Command, "&if -a -K %d", Luts);
-          printf(";; Running => \"%s\"\n", Command);
+          /* sprintf(Command, "&if -a -K %d", Luts); */
+          sprintf(Command, "&dch%s; &if -a -K %d; &mfs -e -W 20 -L 20%s%s",
+                  fDch ? " -f" : "",
+                  Luts,
+                  fFx ? "; &fx; &st" : "", pComp );
           Cmd_CommandExecute(frame, Command);
 
           // Use direct Frame pointer as ManDup doesn't copy mappings
-          double new_dist = Abc_NtkDistFraig(pNoEdit,
-                                                Abc_FrameReadGia(frame)
-                                                /* pEdit2 */
-                                                );
-          if (new_dist > bestLutSize) {
-            bestLutSize = new_dist;
-            bestLutDist = Luts;
+          double new_dist = Abc_NtkDistFraig(pNoEdit, Abc_FrameReadGia(frame));
+          printf(";; See diversity: %f\n", new_dist);
+          if (new_dist > bestLutDist) {
+            printf(";; Better than known, setting K to %d\n", Luts);
+            bestLutDist = new_dist;
+            bestLutSize = Luts;
           }
         }
-        Gia_ManStop(pNoEdit);
+        Abc_FrameUpdateGia(frame, pNoEdit);
 
         sprintf(Command, "&dch%s; &if -a -K %d; &mfs -e -W 20 -L 20%s%s",
                 fDch ? " -f" : "",
