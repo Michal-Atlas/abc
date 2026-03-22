@@ -93,7 +93,7 @@ double Abc_NtkDistFraig(Gia_Man_t *pNtkLhs, Gia_Man_t *pNtkRhs) {
   SeeAlso     []
 
 ***********************************************************************/
-Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, int fUseTwo, int fVerbose )
+Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, int fUseTwo, int fVerbose, int diverseWhen)
 {
     abctime nTimeToStop = TimeOut ? Abc_Clock() + TimeOut * CLOCKS_PER_SEC : 0;
     abctime clkStart    = Abc_Clock();
@@ -101,6 +101,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
     Gia_Man_t * pTemp   = Abc_FrameReadGia(Abc_FrameGetGlobalFrame());
     Gia_Man_t * pNew    = Gia_ManDup( pTemp );
     Abc_Random(1);
+    printf(";; diverseWhen received as: %f\n", diverseWhen);
     for ( s = 0; s < 10+Seed; s++ )
         Abc_Random(0);
     for ( i = 0; i < IterMax; i++ )
@@ -133,7 +134,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         // the frame frees it //
         // Don't forget, frame frees what is being replaced //
         // Crashes if Luts > 3, 3 is fine, 4 is heap use after free
-        if(i - iIterLast > (nNoImpr / 2))
+        if ((diverseWhen != 0) && (i % diverseWhen == 0))
         for (int Luts = 2; Luts < LUT_MAX; ++Luts) {
           Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit));
           /* sprintf(Command, "&if -a -K %d", Luts); */
@@ -195,8 +196,11 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         {
             printf( "Iter %6d : ", i );
             printf( "Time %8.2f sec : ", (float)1.0*(Abc_Clock() - clkStart)/CLOCKS_PER_SEC );
-            printf( "And = %6d  ", Gia_ManAndNum(pNew) );
-            printf( "Lev = %3d  ", Gia_ManLevelNum(pNew) );
+            /* printf( "And = %6d  ", Gia_ManAndNum(pNew) ); */
+            /* printf("Lev = %3d  ", Gia_ManLevelNum(pNew)); */
+            printf( "And = %6d  ", Gia_ManAndNum(pTemp) );
+            printf( "Lev = %3d  ", Gia_ManLevelNum(pTemp) );
+
             if ( fChange ) 
                 printf( "<== best : " );
             else if ( fVerbose )
@@ -224,7 +228,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
             nAndsMin, nAnds, i, (float)1.0*(Abc_Clock() - clkStart)/CLOCKS_PER_SEC );
     return pNew;
 }
-Gia_Man_t * Gia_ManDeepSyn( Gia_Man_t * pGia, int nIters, int nNoImpr, int TimeOut, int nAnds, int Seed, int fUseTwo, int fVerbose )
+Gia_Man_t * Gia_ManDeepSyn( Gia_Man_t * pGia, int nIters, int nNoImpr, int TimeOut, int nAnds, int Seed, int fUseTwo, int fVerbose, int diverseWhen )
 {
     Gia_Man_t * pInit = Gia_ManDup(pGia);
     Gia_Man_t * pBest = Gia_ManDup(pGia);
@@ -233,7 +237,7 @@ Gia_Man_t * Gia_ManDeepSyn( Gia_Man_t * pGia, int nIters, int nNoImpr, int TimeO
     for ( i = 0; i < nIters; i++ )
     {
         Abc_FrameUpdateGia( Abc_FrameGetGlobalFrame(), Gia_ManDup(pInit) );
-        pThis = Gia_ManDeepSynOne( nNoImpr, TimeOut, nAnds, Seed+i, fUseTwo, fVerbose );
+        pThis = Gia_ManDeepSynOne( nNoImpr, TimeOut, nAnds, Seed+i, fUseTwo, fVerbose, diverseWhen );
         if ( Gia_ManAndNum(pBest) > Gia_ManAndNum(pThis) ) 
         {
             Gia_ManStop( pBest );
