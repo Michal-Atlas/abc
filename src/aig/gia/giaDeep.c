@@ -101,7 +101,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
     Gia_Man_t * pTemp   = Abc_FrameReadGia(Abc_FrameGetGlobalFrame());
     Gia_Man_t * pNew    = Gia_ManDup( pTemp );
     Abc_Random(1);
-    printf(";; diverseWhen received as: %f\n", diverseWhen);
+    printf(";; diverseWhen received as: %d\n", diverseWhen);
     for ( s = 0; s < 10+Seed; s++ )
         Abc_Random(0);
     for ( i = 0; i < IterMax; i++ )
@@ -134,7 +134,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         // the frame frees it //
         // Don't forget, frame frees what is being replaced //
         // Crashes if Luts > 3, 3 is fine, 4 is heap use after free
-        if ((diverseWhen != 0) && (i % diverseWhen == 0))
+        if ((diverseWhen != 0) && (diverseWhen < iIterLast))
         for (int Luts = 2; Luts < LUT_MAX; ++Luts) {
           Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit));
           /* sprintf(Command, "&if -a -K %d", Luts); */
