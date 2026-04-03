@@ -71,9 +71,9 @@ double Abc_NtkDistFraig(Gia_Man_t *pNtkLhs, Gia_Man_t *pNtkRhs) {
 
   Abc_FrameUpdateGia(frame, frameBackup);
 
-  double res = 1 - lerp(fmax(lhs_node_count, rhs_node_count),
-                        miter_node_count,
-                        fraiged_node_count);
+  double res = lerp(fmax(lhs_node_count, rhs_node_count),
+                    miter_node_count,
+                    fraiged_node_count);
 
   printf("|LHS|: %d\n", lhs_node_count);
   printf("|RHS|: %d\n", rhs_node_count);
@@ -134,7 +134,11 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
         // the frame frees it //
         // Don't forget, frame frees what is being replaced //
         // Crashes if Luts > 3, 3 is fine, 4 is heap use after free
-        if ((diverseWhen != 0) && (diverseWhen < iIterLast))
+        /* if ((diverseWhen != 0) */
+        /*     && (diverseWhen < (i - iIterLast)) */
+        /*     && ((i - iIterLast) < (diverseWhen + 1000))) */
+        /* if ((diverseWhen != 0) && ((i % diverseWhen) == 0)) */
+        if ((diverseWhen != 0) && ((i % (3 * diverseWhen)) < diverseWhen) && (i > diverseWhen))
         for (int Luts = 2; Luts < LUT_MAX; ++Luts) {
           Abc_FrameUpdateGia(frame, Gia_ManDup(pNoEdit));
           /* sprintf(Command, "&if -a -K %d", Luts); */
@@ -147,7 +151,7 @@ Gia_Man_t * Gia_ManDeepSynOne( int nNoImpr, int TimeOut, int nAnds, int Seed, in
           // Use direct Frame pointer as ManDup doesn't copy mappings
           double new_dist = Abc_NtkDistFraig(pNoEdit, Abc_FrameReadGia(frame));
           printf(";; See diversity: %f\n", new_dist);
-          if (new_dist > bestLutDist) {
+          if (new_dist >= bestLutDist) {
             printf(";; Better than known, setting K to %d\n", Luts);
             bestLutDist = new_dist;
             bestLutSize = Luts;
